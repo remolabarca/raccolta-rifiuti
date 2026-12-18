@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'it.rifiuti.promemoria'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "it.rifiuti.promemoria"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    // chiave fissa: gli aggiornamenti si installano sopra la versione precedente
+    signingConfigs {
+        fissa {
+            storeFile file('chiave.jks')
+            storePassword 'rifiuti2026'
+            keyAlias 'rifiuti'
+            keyPassword 'rifiuti2026'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.fissa
+        }
+        debug {
+            signingConfig signingConfigs.fissa
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
