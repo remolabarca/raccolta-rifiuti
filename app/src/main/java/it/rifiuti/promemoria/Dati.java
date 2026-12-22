@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.media.AudioAttributes;
+import android.net.Uri;
 import android.os.Build;
 
 import org.json.JSONArray;
@@ -21,10 +23,13 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,7 +38,8 @@ import java.util.regex.Pattern;
 public final class Dati {
 
     static final ZoneId ROMA = ZoneId.of("Europe/Rome");
-    static final String CANALE = "promemoria_rifiuti";
+    static final String CANALE = "promemoria_rifiuti_v2";
+    private static final String CANALE_VECCHIO = "promemoria_rifiuti";
     static final int ID_NOTIFICA = 100;
     private static final String PREF = "rifiuti";
     private static final Locale IT = Locale.ITALIAN;
@@ -224,6 +230,80 @@ public final class Dati {
         return k;
     }
 
+    // ------------------------------------------------------------ "Fatto" e frasi
+    static boolean fatto(Context c, LocalDate d) {
+        return sp(c).getStringSet("fatti", new HashSet<>()).contains(d.toString());
+    }
+
+    static void segnaFatto(Context c, LocalDate d) {
+        Set<String> f = new HashSet<>(sp(c).getStringSet("fatti", new HashSet<>()));
+        f.add(d.toString());
+        LocalDate limite = LocalDate.now(ROMA).minusDays(40);
+        f.removeIf(x -> {
+            try {
+                return LocalDate.parse(x).isBefore(limite);
+            } catch (Exception e) {
+                return true;
+            }
+        });
+        sp(c).edit().putStringSet("fatti", f).apply();
+    }
+
+    /** "Ciao Monica" -> "Monica" (per "Brava Monica!"). */
+    static String nome(Context c) {
+        String s = saluto(c).trim();
+        if (s.toLowerCase(IT).startsWith("ciao ")) return s.substring(5).trim();
+        return "";
+    }
+
+    static final String[] FRASI = {
+            "Anche oggi campionessa del riciclo",
+            "Il pianeta ringrazia!",
+            "Missione compiuta!",
+            "I bidoni ti fanno l'inchino",
+            "Raccolta differenziata: 10 e lode",
+            "Casa in ordine, mondo più pulito",
+            "Sei la regina della differenziata",
+            "Anche Gattico-Veruno ringrazia",
+            "Un piccolo gesto, un grande aiuto",
+            "Il camion della raccolta ti saluta"};
+
+    static String frase() {
+        return FRASI[new Random().nextInt(FRASI.length)];
+    }
+
+    /** Prima raccolta dopo 'dopo' non ancora fatta. */
+    static LocalDate prossimaDopo(Context c, LocalDate dopo) {
+        for (LocalDate d : raccolte(c).tailMap(dopo, false).keySet()) {
+            if (!fatto(c, d)) return d;
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------ scena della stagione
+    static final class Scena {
+        final int video;
+        final boolean natale;
+        final int sfondoAlto, sfondoBasso;
+
+        Scena(int video, boolean natale, String alto, String basso) {
+            this.video = video;
+            this.natale = natale;
+            this.sfondoAlto = Color.parseColor(alto);
+            this.sfondoBasso = Color.parseColor(basso);
+        }
+    }
+
+    static Scena scena(LocalDate oggi) {
+        int m = oggi.getMonthValue();
+        if (m == 12) return new Scena(R.raw.scena_natale, true, "#E0F2FE", "#F0FDF4");
+        if (m <= 2) return new Scena(R.raw.scena_inverno, false, "#E0F2FE", "#F8FAFC");
+        if (m <= 5) return new Scena(R.raw.scena_primavera, false, "#FCE7F3", "#F0FDF4");
+        if (m <= 8) return new Scena(R.raw.scena_estate, false, "#E0F2FE", "#FEF9C3");
+        if (m == 10 && oggi.getDayOfMonth() >= 20) return new Scena(R.raw.scena_halloween, false, "#FFEDD5", "#FEF3C7");
+        return new Scena(R.raw.scena_autunno, false, "#FFEDD5", "#FEFCE8");
+    }
+
     // ------------------------------------------------------------ sveglia
     private static PendingIntent intentAllarme(Context c, LocalDate data) {
         Intent i = new Intent(c, AllarmeReceiver.class);
@@ -259,12 +339,18 @@ public final class Dati {
     // ------------------------------------------------------------ notifica
     static void creaCanale(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm == null || nm.getNotificationChannel(CANALE) != null) return;
+        if (nm == null) return;
+        if (nm.getNotificationChannel(CANALE_VECCHIO) != null) nm.deleteNotificationChannel(CANALE_VECCHIO);
+        if (nm.getNotificationChannel(CANALE) != null) return;
         NotificationChannel ch = new NotificationChannel(CANALE, "Promemoria rifiuti",
                 NotificationManager.IMPORTANCE_HIGH);
         ch.setDescription("Avviso del giorno prima della raccolta");
         ch.enableVibration(true);
         ch.setVibrationPattern(new long[]{0, 400, 200, 400});
+        Uri suono = Uri.parse("android.resource://" + c.getPackageName() + "/" + R.raw.notifica);
+        ch.setSound(suono, new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
         nm.createNotificationChannel(ch);
     }
 

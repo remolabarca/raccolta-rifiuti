@@ -179,8 +179,12 @@ public class MainActivity extends Activity {
 
         LocalDate oggi = LocalDate.now(Dati.ROMA);
         int i = 0;
+        boolean evidenziata = false;
         for (Map.Entry<LocalDate, List<String>> e : r.tailMap(oggi, true).entrySet()) {
-            col.addView(riga(e.getKey(), e.getValue(), i == 0));
+            boolean fatto = Dati.fatto(this, e.getKey());
+            boolean prima = !fatto && !evidenziata;
+            if (prima) evidenziata = true;
+            col.addView(riga(e.getKey(), e.getValue(), prima, fatto));
             if (++i >= 40) break;
         }
         if (i == 0) col.addView(testo("Nessuna raccolta futura.", 15, false, Color.GRAY));
@@ -188,12 +192,12 @@ public class MainActivity extends Activity {
         setContentView(scroll);
     }
 
-    private View riga(LocalDate d, List<String> tipi, boolean prima) {
+    private View riga(LocalDate d, List<String> tipi, boolean prima, boolean fatto) {
         LinearLayout riga = new LinearLayout(this);
         riga.setOrientation(LinearLayout.HORIZONTAL);
         riga.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(prima ? Color.parseColor("#DCFCE7") : Color.WHITE);
+        bg.setColor(prima ? Color.parseColor("#DCFCE7") : (fatto ? Color.parseColor("#F1F5F9") : Color.WHITE));
         bg.setCornerRadius(dp(12));
         if (prima) bg.setStroke(dp(2), Color.parseColor("#16A34A"));
         riga.setBackground(bg);
@@ -201,15 +205,18 @@ public class MainActivity extends Activity {
         LinearLayout sx = new LinearLayout(this);
         sx.setOrientation(LinearLayout.VERTICAL);
         TextView data = testo(Dati.dataBreve(d), 16, true,
-                Color.parseColor(prima ? "#15803D" : "#0F172A"));
+                Color.parseColor(prima ? "#15803D" : (fatto ? "#94A3B8" : "#0F172A")));
         sx.addView(data);
         if (prima) sx.addView(testo("PROSSIMA", 11, true, Color.parseColor("#16A34A")));
+        if (fatto) sx.addView(testo("\u2713 FUORI", 11, true, Color.parseColor("#16A34A")));
         riga.addView(sx, new LinearLayout.LayoutParams(dp(96), LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout dx = new LinearLayout(this);
         dx.setOrientation(LinearLayout.VERTICAL);
         for (String t : tipi) {
-            dx.addView(testo(Dati.emoji(t) + "  " + t, 16, prima, Dati.colore(t)));
+            TextView tv = testo(Dati.emoji(t) + "  " + t, 16, prima, fatto ? Color.parseColor("#94A3B8") : Dati.colore(t));
+            if (fatto) tv.setAlpha(0.6f);
+            dx.addView(tv);
         }
         riga.addView(dx, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
